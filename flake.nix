@@ -1,6 +1,6 @@
 {
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.11";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
     flake-utils.url = "github:numtide/flake-utils";
   };
   outputs = {self, nixpkgs, flake-utils} :
@@ -13,7 +13,7 @@
             # defaultPackage = allPackages.urweb;
             devShell = pkgs.mkShell {
               name = "school-env";
-              buildInputs = [pkgs.nodejs_22
+              buildInputs = [pkgs.nodejs_26
                              pkgs.mdbook
                             ];
               shellHook = ''
