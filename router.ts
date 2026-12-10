@@ -112,14 +112,18 @@ export type InternalSpec<Context, Params, Token> = {
   body: Encoder<any> | null;
   returns: "sse" | "html" | Encoder<any> | null;
   run: (opts: RunOptions, ctx: Context, req: ServerRequest, res: ServerResponse, p: Params) => void;
-  needsAuthorization: null | authfunc<Context, Token, Params>;
+  needsAuthorization: null | authfunc<Context, Token, Params, any>;
   tags: { name: string; comment: string }[];
 };
 
-export type authfunc<Context, Token, Params> = (
+// body: the decoded POST body for APIs (null for pages and SSE), so
+// authorization can depend on the ids in it. Auth functions that don't need it
+// can leave it out.
+export type authfunc<Context, Token, Params, Body = unknown> = (
   req: ServerRequest,
   context: Context,
   params: Params,
+  body: Body,
 ) => Promise<
   Either<string | { tag: "redirect"; redirectUrl: string } | [number, OutgoingHttpHeaders], Token>
 >;
@@ -187,7 +191,7 @@ export class Router<Context> {
 
   page<Params, Token>(
     route: Route<Params>,
-    needsAuthorization: authfunc<Context, Token, Params>,
+    needsAuthorization: authfunc<Context, Token, Params, null>,
     run: (
       context: Context,
       p: Params,
@@ -239,7 +243,7 @@ export class Router<Context> {
    */
   api<Params, Body, Returns, Token>(
     newSpec: APISpec<Params, Body, Returns>,
-    needsAuthorization: authfunc<Context, Token, Params>,
+    needsAuthorization: authfunc<Context, Token, Params, Body>,
     run: (
       context: Context,
       p: Params,
@@ -264,7 +268,7 @@ export class Router<Context> {
 
   apiWithProgress<Params, Body, Returns, Token, Progress>(
     newSpec: APISpecWithProgress<Params, Body, Returns, Progress>,
-    needsAuthorization: authfunc<Context, Token, Params>,
+    needsAuthorization: authfunc<Context, Token, Params, Body>,
     run: (
       context: Context,
       p: Params,
@@ -338,7 +342,7 @@ export class Router<Context> {
    */
   serverSentEvents<Params, Returns, Token>(
     newSpec: SSESpec<Params, Returns[]>,
-    needsAuthorization: authfunc<Context, Token, Params>,
+    needsAuthorization: authfunc<Context, Token, Params, null>,
     run: (newItem: (toPush: Returns[]) => void) => void,
     filter: (p: Params, r: Returns) => boolean,
     removeItemsFromCacheAfterMinutes: number,
@@ -478,7 +482,7 @@ export class Router<Context> {
   // If you call this function, you're responsible for handling (and .end()'ing) the response 100% yourself
   custom<Params, Body, Returns, Token>(
     newSpec: APISpec<Params, Body, Returns>,
-    needsAuthorization: authfunc<Context, Token, Params>,
+    needsAuthorization: authfunc<Context, Token, Params, Body>,
     run: (
       context: Context,
       p: Params,
@@ -518,7 +522,7 @@ export class Router<Context> {
               string | { tag: "redirect"; redirectUrl: string } | [number, OutgoingHttpHeaders],
               Token
             >
-          > = needsAuthorization(req, ctx, p) as Promise<
+          > = needsAuthorization(req, ctx, p, b) as Promise<
             Either<
               string | { tag: "redirect"; redirectUrl: string } | [number, OutgoingHttpHeaders],
               Token

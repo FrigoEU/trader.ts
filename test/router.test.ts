@@ -2,7 +2,7 @@ import currency from "currency.js";
 import httpMocks from "node-mocks-http";
 import assert from "node:assert";
 import { test } from "node:test";
-import { Right } from "purify-ts";
+import { Left, Right } from "purify-ts";
 import { builtinEncoders, makeRoute } from "../route";
 import { Router, ServerRequest, ServerResponse, apiSpec } from "../router";
 
@@ -217,6 +217,49 @@ test("Route with fragment link", async function () {
 
   testEq(sp.called, true);
   testEq(sp.lastArg, "myname");
+});
+
+test("Authorization gets the decoded body", async function () {
+  const router = new Router();
+
+  const bodyEncoder = {
+    parse: (s: string) => Right(JSON.parse(s) as { id: number }),
+    serialize: (b: { id: number }) => JSON.stringify(b),
+  };
+
+  router.api(
+    apiSpec({
+      route: makeRoute("/withbody"),
+      method: "POST",
+      body: bodyEncoder,
+      returns: builtinEncoders.string,
+    }),
+    async (_req, _ctx, _p, body) =>
+      body.id === 1 ? Right({}) : Left("Not your id"),
+    async (_ctx, _p, b) => "ok " + b.id.toString(),
+    { dontCompress: true },
+  );
+
+  async function post(id: number) {
+    const req = httpMocks.createRequest({ url: "/withbody", method: "POST" });
+    const res = httpMocks.createResponse();
+    router.run(
+      { redirectOnUnauthorizedPage: null },
+      {},
+      req as ServerRequest,
+      res as unknown as ServerResponse,
+    );
+    req.emit("data", JSON.stringify({ id }));
+    req.emit("end");
+    await sleep(0);
+    return { status: res.statusCode, data: res._getData() as string };
+  }
+
+  const allowed = await post(1);
+  testEq(allowed.status, 200);
+  testEq(allowed.data.includes("ok 1"), true);
+
+  testEq((await post(2)).status, 401);
 });
 
 function makeSpy1() {
